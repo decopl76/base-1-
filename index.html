@@ -1,25 +1,23 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Impreza P2P</title>
   <script src="https://unpkg.com"></script>
   <script src="https://cloudflare.com"></script>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: system-ui, sans-serif; background: #121212; color: #fff; text-align: center; padding: 15px; margin: 0; }
-    .box { max-width: 480px; margin: 0 auto; background: #1e1e1e; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+    body { font-family: sans-serif; background: #121212; color: #fff; text-align: center; padding: 15px; }
+    .box { max-width: 440px; margin: 0 auto; background: #1e1e1e; padding: 20px; border-radius: 16px; }
     button { width: 100%; padding: 15px; font-size: 17px; font-weight: bold; border: none; border-radius: 12px; background: #00c853; color: #fff; cursor: pointer; margin-top: 10px; }
     button.blue { background: #2979ff; }
     button.orange { background: #ff9100; }
     button.red { background: #ff3b30; }
     button.dark { background: #333; }
-    input[type="text"] { width: 100%; padding: 14px; font-size: 17px; border-radius: 10px; border: 1px solid #444; background: #2a2a2a; color: #fff; margin-top: 8px; text-align: center; }
-    input[type="range"] { width: 100%; margin: 20px 0; accent-color: #00c853; }
+    input { width: 92%; padding: 14px; font-size: 17px; border-radius: 10px; border: 1px solid #444; background: #2a2a2a; color: #fff; margin-top: 8px; text-align: center; }
     #qrcode { background: #fff; padding: 12px; display: inline-block; border-radius: 12px; margin: 12px 0; }
     .hidden { display: none; }
-    .card { background: #2a2a2a; padding: 15px; border-radius: 12px; margin-top: 12px; text-align: left; }
+    .card { background: #2a2a2a; padding: 12px; border-radius: 10px; margin-top: 10px; text-align: left; }
     .badge { display: inline-block; background: #00c853; color: #000; font-weight: bold; padding: 4px 10px; border-radius: 8px; margin: 3px; }
   </style>
 </head>
@@ -27,28 +25,28 @@
 
   <div class="box" id="menu">
     <h1>🎉 Impreza P2P</h1>
-    <button onclick="createRoom()">UTWÓRZ POKÓJ (HOST)</button>
+    <button id="btnCreate">UTWÓRZ POKÓJ (HOST)</button>
     <hr style="margin: 22px 0; border-color: #333;">
-    <input type="text" id="codeInput" placeholder="KOD POKOJU (NP. ABCD)" maxlength="4" style="text-transform: uppercase;">
+    <input type="text" id="codeInput" placeholder="KOD POKOJU" maxlength="4" style="text-transform: uppercase;">
     <input type="text" id="nickInput" placeholder="TWÓJ NICK">
-    <button class="blue" onclick="joinRoom()">DOŁĄCZ DO GRY</button>
+    <button class="blue" id="btnJoin">DOŁĄCZ DO GRY</button>
   </div>
 
   <div class="box hidden" id="hostScreen">
     <h2>Kod: <span id="roomCodeDisplay" style="color:#00c853"></span></h2>
     <div id="qrcode"></div>
-    <p id="hostStatus" style="color:#aaa; font-size:14px;">Czekam na graczy...</p>
-    <div id="playersList" style="margin: 10px 0;"></div>
+    <p id="hostStatus" style="color:#aaa;">Łączenie z siecią...</p>
+    <div id="playersList"></div>
 
     <div id="hostGameSelect">
       <h3>Wybierz grę:</h3>
-      <button class="blue" onclick="startPM()">🌍 Państwa - Miasta</button>
-      <button class="orange" onclick="startScale()">🎚️ Skala (Wavelength)</button>
-      <button class="red" onclick="startFloor()">⚡ The Floor (Pojedynek)</button>
+      <button class="blue" id="btnStartPM">🌍 Państwa - Miasta</button>
+      <button class="orange" id="btnStartScale">🎚️ Skala (Wavelength)</button>
+      <button class="red" id="btnStartFloor">⚡ The Floor</button>
     </div>
 
     <div id="hostGameArea" class="hidden"></div>
-    <button class="dark hidden" id="backToSelectBtn" onclick="backToMenuHost()">⬅ Zmień grę</button>
+    <button class="dark hidden" id="btnBackHost">⬅ Zmień grę</button>
   </div>
 
   <div class="box hidden" id="playerScreen">
@@ -66,155 +64,141 @@
       connections.forEach(c => { if (c.open) c.send(data); });
     }
 
-    function createRoom() {
+    document.getElementById('btnCreate').onclick = function() {
       const code = Math.random().toString(36).substring(2, 6).toUpperCase();
       document.getElementById('menu').classList.add('hidden');
       document.getElementById('hostScreen').classList.remove('hidden');
       document.getElementById('roomCodeDisplay').innerText = code;
 
       const url = window.location.origin + window.location.pathname + '?room=' + code;
-      if (typeof QRCode !== 'undefined') {
-        new QRCode(document.getElementById("qrcode"), { text: url, width: 160, height: 160 });
-      }
+      if (window.QRCode) new QRCode(document.getElementById("qrcode"), { text: url, width: 160, height: 160 });
 
-      if (typeof Peer === 'undefined') {
-        document.getElementById('hostStatus').innerText = 'Błąd ładowania PeerJS - odśwież stronę!';
-        return;
-      }
-
-      peer = new Peer('decopl76-party-' + code);
-      peer.on('open', () => {
-        document.getElementById('hostStatus').innerText = 'Pokój gotowy! Zeskanuj QR telefonem, aby dołączyć';
-      });
-      peer.on('error', (err) => {
-        document.getElementById('hostStatus').innerText = 'Błąd połączenia: ' + err.type;
-      });
+      peer = new Peer('decopl76-p2p-' + code);
+      peer.on('open', () => document.getElementById('hostStatus').innerText = 'Pokój gotowy! Zeskanuj QR telefonem');
+      peer.on('error', err => document.getElementById('hostStatus').innerText = 'Błąd sieci: ' + err.type);
       peer.on('connection', conn => {
         connections.push(conn);
         conn.on('data', data => handleHostData(conn, data));
       });
-    }
+    };
 
-    let pmAnswers = [];
-    let scaleGuesses = [];
-    let floorTimers =;
-    let floorTurn = 0;
-    let floorInterval = null;
-    let floorFighters = [];
+    let pmAnswers = [], scaleGuesses = [], t1 = 45, t2 = 45, floorTurn = 0, floorInt = null, f1 = null, f2 = null;
 
     function handleHostData(conn, data) {
       if (data.type === 'JOIN') {
         if (!players.find(p => p.nick === data.nick)) players.push({ nick: data.nick, conn });
-        document.getElementById('playersList').innerHTML = players.map(p => `<span class="badge">${p.nick}</span>`).join('');
+        document.getElementById('playersList').innerHTML = players.map(p => '<span class="badge">' + p.nick + '</span>').join('');
       }
       if (data.type === 'PM_SUBMIT') {
         pmAnswers.push(data);
         broadcast({ type: 'WAIT', msg: 'STOP! Koniec rundy!' });
-        renderHostPM();
+        const res = document.getElementById('pmResults');
+        if (res) {
+          res.innerHTML = pmAnswers.map(a =>
+            '<div class="card"><b>' + a.nick + ':</b><br>Państwo: ' + a.p + ' | Miasto: ' + a.m + ' | Zwierzę: ' + a.z + '</div>'
+          ).join('') + '<button onclick="startPM()">Następna litera</button>';
+        }
       }
       if (data.type === 'SCALE_GUESS') {
         scaleGuesses.push(data);
-        renderHostScale();
+        const box = document.getElementById('scaleRes');
+        if (box) box.innerHTML = '<p>Oddano głosów: ' + scaleGuesses.length + ' / ' + (players.length - 1) + '</p>';
       }
       if (data.type === 'FLOOR_PASS') {
-        floorTimers[floorTurn] = Math.max(0, floorTimers[floorTurn] - 3);
+        if (floorTurn === 0) t1 = Math.max(0, t1 - 3); else t2 = Math.max(0, t2 - 3);
         nextFloorWord();
       }
     }
 
-    function backToMenuHost() {
-      clearInterval(floorInterval);
+    document.getElementById('btnBackHost').onclick = function() {
+      clearInterval(floorInt);
       document.getElementById('hostGameSelect').classList.remove('hidden');
       document.getElementById('hostGameArea').classList.add('hidden');
-      document.getElementById('backToSelectBtn').classList.add('hidden');
-      broadcast({ type: 'WAIT', msg: 'Host wybiera kolejną grę...' });
-    }
+      document.getElementById('btnBackHost').classList.add('hidden');
+      broadcast({ type: 'WAIT', msg: 'Host wybiera grę...' });
+    };
 
-    let currentLetter = '';
+    // 1. PAŃSTWA-MIASTA
+    document.getElementById('btnStartPM').onclick = startPM;
     function startPM() {
       const letters = 'ABCDEFGHIJKLMNOPRSTUWZ';
-      currentLetter = letters[Math.floor(Math.random() * letters.length)];
+      const l = letters[Math.floor(Math.random() * letters.length)];
       pmAnswers = [];
       document.getElementById('hostGameSelect').classList.add('hidden');
-      document.getElementById('backToSelectBtn').classList.remove('hidden');
+      document.getElementById('btnBackHost').classList.remove('hidden');
       const area = document.getElementById('hostGameArea');
       area.classList.remove('hidden');
-      area.innerHTML = `<h2>Litera: <span style="color:#00c853; font-size:42px;">${currentLetter}</span></h2><p>Gracze wpisują hasła...</p><div id="pmResults"></div>`;
-      broadcast({ type: 'START_PM', letter: currentLetter });
+      area.innerHTML = '<h2>Litera: <span style="color:#00c853;font-size:40px;">' + l + '</span></h2><p>Gracze piszą...</p><div id="pmResults"></div>';
+      broadcast({ type: 'START_PM', letter: l });
     }
 
-    function renderHostPM() {
-      const res = document.getElementById('pmResults');
-      if (!res) return;
-      res.innerHTML = pmAnswers.map(a => `
-        <div class="card">
-          <b>${a.nick}:</b><br>
-          🌍 Państwo: ${a.p || '-'} | 🏙️ Miasto: ${a.m || '-'} | 🐾 Zwierzę: ${a.z || '-'} | 🌿 Roślina: ${a.r || '-'} | 📦 Rzecz: ${a.rz || '-'}
-        </div>
-      `).join('') + `<button onclick="startPM()">Następna litera</button>`;
-    }
-
-    let scaleTarget = 50, scalePair = [];
-    const scalePairs = [
-      ['Zimne', 'Gorące'], ['Tanie', 'Luksusowe'], ['Nudne', 'Ekscytujące'],
-      ['Bezpieczne', 'Niebezpieczne'], ['Zdrowe', 'Niezdrowe'], ['Słaby film', 'Arcydzieło'],
-      ['Łatwe', 'Niemożliwe'], ['Ciche', 'Głośne'], ['Dla dzieci', 'Tylko dla dorosłych']
-    ];
-
+    // 2. SKALA
+    let scaleTarget = 50;
+    const pairs = [['Zimne', 'Gorące'], ['Tanie', 'Drogie'], ['Nudne', 'Ekscytujące'], ['Zdrowe', 'Niezdrowe'], ['Łatwe', 'Trudne']];
+    document.getElementById('btnStartScale').onclick = startScale;
     function startScale() {
-      if (players.length < 2) return alert('Potrzeba minimum 2 graczy!');
+      if (players.length < 2) return alert('Potrzeba min. 2 graczy!');
       scaleGuesses = [];
       scaleTarget = Math.floor(Math.random() * 101);
-      scalePair = scalePairs[Math.floor(Math.random() * scalePairs.length)];
-      const clueGiver = players[Math.floor(Math.random() * players.length)];
+      const pair = pairs[Math.floor(Math.random() * pairs.length)];
+      const clue = players[Math.floor(Math.random() * players.length)];
 
       document.getElementById('hostGameSelect').classList.add('hidden');
-      document.getElementById('backToSelectBtn').classList.remove('hidden');
+      document.getElementById('btnBackHost').classList.remove('hidden');
       const area = document.getElementById('hostGameArea');
       area.classList.remove('hidden');
-      area.innerHTML = `<h3>Podpowiada: <span style="color:#ff9100">${clueGiver.nick}</span></h3>
-        <h2>⬅ ${scalePair[0]} | ${scalePair[1]} ➡</h2>
-        <div id="scaleRes"><p>Czekam na strzały graczy...</p></div>
-        <button class="orange" onclick="revealScale()">Odsłoń wynik (${scaleTarget}%)</button>`;
+      area.innerHTML = '<h3>Podpowiada: ' + clue.nick + '</h3><h2>' + pair[0] + ' ⬅➡ ' + pair[1] + '</h2><div id="scaleRes">Czekam na głosy...</div><button class="orange" onclick="revealScale()">Odsłoń wynik</button>';
 
       players.forEach(p => {
-        if (p.nick === clueGiver.nick) {
-          p.conn.send({ type: 'SCALE_CLUE', pair: scalePair, target: scaleTarget });
-        } else {
-          p.conn.send({ type: 'SCALE_GUESS_START', pair: scalePair });
-        }
+        if (p.nick === clue.nick) p.conn.send({ type: 'SCALE_CLUE', pair, target: scaleTarget });
+        else p.conn.send({ type: 'SCALE_GUESS', pair });
       });
     }
 
-    function renderHostScale() {
-      const box = document.getElementById('scaleRes');
-      if (box) box.innerHTML = `<p>Oddano głosów: ${scaleGuesses.length} / ${players.length - 1}</p>`;
-    }
-
     function revealScale() {
-      const box = document.getElementById('scaleRes');
-      box.innerHTML = `<h2>🎯 Cel: ${scaleTarget}%</h2>` + scaleGuesses.map(g => {
-        const diff = Math.abs(scaleTarget - g.val);
-        return `<div class="card"><b>${g.nick}:</b> strzał ${g.val}% (różnica: ${diff})</div>`;
-      }).join('') + `<button onclick="startScale()">Następna runda</button>`;
+      document.getElementById('scaleRes').innerHTML = '<h2>Cel: ' + scaleTarget + '%</h2>' +
+        scaleGuesses.map(g => '<div class="card"><b>' + g.nick + ':</b> ' + g.val + '% (błąd: ' + Math.abs(scaleTarget - g.val) + ')</div>').join('') +
+        '<button onclick="startScale()">Kolejna runda</button>';
     }
 
-    const floorWords = ['Pies', 'Kawa', 'Samochód', 'Komputer', 'Pizza', 'Góry', 'Gitara', 'Książka', 'Piłka nożna', 'Woda', 'Telefon', 'Rower', 'Zegar', 'Klucze', 'Okulary', 'Słońce'];
-    let currentWord = '';
-
-    function startFloor() {
-      if (players.length < 2) return alert('Potrzeba minimum 2 graczy!');
-      floorFighters = [players[0], players[1]];
-      floorTimers =;
-      floorTurn = 0;
-
+    // 3. THE FLOOR
+    const words = ['Pies', 'Kawa', 'Auto', 'Pizza', 'Góry', 'Gitara', 'Książka', 'Woda', 'Telefon', 'Rower', 'Zegar', 'Klucze'];
+    let curWord = '';
+    document.getElementById('btnStartFloor').onclick = function() {
+      if (players.length < 2) return alert('Potrzeba min. 2 graczy!');
+      f1 = players[0]; f2 = players[1]; t1 = 45; t2 = 45; floorTurn = 0;
       document.getElementById('hostGameSelect').classList.add('hidden');
-      document.getElementById('backToSelectBtn').classList.remove('hidden');
-      const area = document.getElementById('hostGameArea');
-      area.classList.remove('hidden');
+      document.getElementById('btnBackHost').classList.remove('hidden');
+      document.getElementById('hostGameArea').classList.remove('hidden');
 
-      clearInterval(floorInterval);
-      floorInterval = setInterval(() => {
-        floorTimers[floorTurn]--;
-        updateFloorUI();
-        if (floorTimers[floorTurn] <= 0) {
+      clearInterval(floorInt);
+      floorInt = setInterval(() => {
+        if (floorTurn === 0) t1--; else t2--;
+        renderFloor();
+        if (t1 <= 0 || t2 <= 0) {
+          clearInterval(floorInt);
+          const win = t1 <= 0 ? f2.nick : f1.nick;
+          document.getElementById('hostGameArea').innerHTML = '<h2>🏆 Wygrał: ' + win + '!</h2>';
+        }
+      }, 1000);
+      nextFloorWord();
+    };
+
+    function nextFloorWord() {
+      curWord = words[Math.floor(Math.random() * words.length)];
+      renderFloor();
+      f1.conn.send(floorTurn === 0 ? { type: 'FLOOR_GO', word: curWord } : { type: 'WAIT', msg: 'Kolej: ' + f2.nick });
+      f2.conn.send(floorTurn === 1 ? { type: 'FLOOR_GO', word: curWord } : { type: 'WAIT', msg: 'Kolej: ' + f1.nick });
+    }
+
+    function floorHit() { floorTurn = 1 - floorTurn; nextFloorWord(); }
+
+    function renderFloor() {
+      document.getElementById('hostGameArea').innerHTML =
+        '<h3>' + f1.nick + ': ' + t1 + 's | ' + f2.nick + ': ' + t2 + 's</h3>' +
+        '<div class="card" style="text-align:center;font-size:30px;"><b>' + curWord + '</b></div>' +
+        '<button onclick="floorHit()">✅ ZGADŁ! (Zmiana tury)</button>';
+    }
+
+    // --- GRACZ ---
+    document.getElementById('btnJoin').onclick = function() {
