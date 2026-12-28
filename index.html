@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Impreza P2P</title>
+  <script src="https://unpkg.com"></script>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #121212; color: #fff; text-align: center; padding: 15px; margin: 0; }
+    .box { max-width: 480px; margin: 0 auto; background: #1e1e1e; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+    button { width: 100%; padding: 15px; font-size: 17px; font-weight: bold; border: none; border-radius: 12px; background: #00c853; color: #fff; cursor: pointer; margin-top: 10px; }
+    button.blue { background: #2979ff; }
+    button.orange { background: #ff9100; }
+    button.red { background: #ff3b30; }
+    button.dark { background: #333; }
+    input[type="text"] { width: 100%; padding: 14px; font-size: 17px; border-radius: 10px; border: 1px solid #444; background: #2a2a2a; color: #fff; margin-top: 8px; text-align: center; }
+    input[type="range"] { width: 100%; margin: 20px 0; accent-color: #00c853; }
+    #qrcode { background: #fff; padding: 12px; display: inline-block; border-radius: 12px; margin: 12px 0; }
+    .hidden { display: none; }
+    .card { background: #2a2a2a; padding: 15px; border-radius: 12px; margin-top: 12px; text-align: left; }
+    .badge { display: inline-block; background: #00c853; color: #000; font-weight: bold; padding: 4px 10px; border-radius: 8px; margin: 3px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 15px; }
+    .tile { background: #2979ff; padding: 14px 6px; border-radius: 10px; font-weight: bold; font-size: 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- MENU STARTOWE -->
+  <div class="box" id="menu">
+    <h1>🎉 Impreza P2P</h1>
+    <button onclick="createRoom()">UTWÓRZ POKÓJ (HOST)</button>
+    <hr style="margin: 22px 0; border-color: #333;">
+    <input type="text" id="codeInput" placeholder="KOD POKOJU (NP. ABCD)" maxlength="4" style="text-transform: uppercase;">
+    <input type="text" id="nickInput" placeholder="TWÓJ NICK">
+    <button class="blue" onclick="joinRoom()">DOŁĄCZ DO GRY</button>
+  </div>
+
+  <!-- EKRAN HOSTA -->
+  <div class="box hidden" id="hostScreen">
+    <h2>Kod: <span id="roomCodeDisplay" style="color:#00c853"></span></h2>
+    <div id="qrcode"></div>
+    <p id="hostStatus" style="color:#aaa; font-size:14px;">Czekam na graczy...</p>
+    <div id="playersList" style="margin: 10px 0;"></div>
+
+    <div id="hostGameSelect">
+      <h3>Wybierz grę:</h3>
+      <button class="blue" onclick="startPM()">🌍 Państwa - Miasta</button>
+      <button class="orange" onclick="startScale()">🎚️ Skala (Wavelength)</button>
+      <button class="red" onclick="startFloor()">⚡ The Floor (Pojedynek)</button>
+    </div>
+
+    <div id="hostGameArea" class="hidden"></div>
+    <button class="dark hidden" id="backToSelectBtn" onclick="backToMenuHost()">⬅ Zmień grę</button>
+  </div>
+
+  <!-- EKRAN GRACZA -->
+  <div class="box hidden" id="playerScreen">
+    <h3 id="playerTitle" style="color:#aaa;"></h3>
+    <p id="playerStatus">Łączenie z hostem...</p>
+    <div id="playerGameArea"></div>
+  </div>
+
+  <script>
+    let peer, hostConn, connections = [], players = [], myNick = '';
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('room')) document.getElementById('codeInput').value = params.get('room').toUpperCase();
+
+    function broadcast(data) {
+      connections.forEach(c => { if (c.open) c.send(data); });
+    }
+
+    // --- HOST ---
+    function createRoom() {
+      const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+      document.getElementById('menu').classList.add('hidden');
+      document.getElementById('hostScreen').classList.remove('hidden');
+      document.getElementById('roomCodeDisplay').innerText = code;
+
+      const url = window.location.origin + window.location.pathname + '?room=' + code;
+      new QRCode(document.getElementById("qrcode"), { text: url, width: 160, height: 160 });
+
+      peer = new Peer('decopl76-party-' + code);
+      peer.on('open', () => document.getElementById('hostStatus').innerText = 'Zeskanuj QR telefonem, aby dołączyć');
+      peer.on('connection', conn => {
+        connections.push(conn);
+        conn.on('data', data => handleHostData(conn, data));
+      });
+    }
+
+    let pmAnswers = [], scaleGuesses = [], floorTimers =, floorTurn = 0, floorInterval = null, floorFighters = [];
+
+    function handleHostData(conn, data) {
+      if (data.type === 'JOIN') {
+        if (!players.find(p => p.nick === data.nick)) players.push({ nick: data.nick, conn });
+        document.getElementById('playersList').innerHTML = players.map(p => `<span class="badge">${p.nick}</span>`).join('');
+      }
+      if (data.type === 'PM_SUBMIT') {
+        pmAnswers.push(data);
+        broadcast({ type: 'WAIT', msg: 'STOP! Koniec rundy!' });
+        renderHostPM();
+      }
+      if (data.type === 'SCALE_GUESS') {
+        scaleGuesses.push(data);
+        renderHostScale();
+      }
+      if (data.type === 'FLOOR_PASS') {
+        floorTimers[floorTurn] = Math.max(0, floorTimers[floorTurn] - 3);
+        nextFloorWord();
+      }
+    }
+
+    function backToMenuHost() {
+      clearInterval(floorInterval);
+      document.getElementById('hostGameSelect').classList.remove('hidden');
+      document.getElementById('hostGameArea').classList.add('hidden');
+      document.getElementById('backToSelectBtn').classList.add('hidden');
+      broadcast({ type: 'WAIT', msg: 'Host wybiera kolejną grę...' });
+    }
+
+    // 1. PAŃSTWA-MIASTA
+    let currentLetter = '';
+    function startPM() {
+      const letters = 'ABCDEFGHIJKLMNOPRSTUWZ';
+      currentLetter = letters[Math.floor(Math.random() * letters.length)];
+      pmAnswers = [];
+      document.getElementById('hostGameSelect').classList.add('hidden');
+      document.getElementById('backToSelectBtn').classList.remove('hidden');
+      const area = document.getElementById('hostGameArea');
+      area.classList.remove('hidden');
+      area.innerHTML = `<h2>Litera: <span style="color:#00c853; font-size:42px;">${currentLetter}</span></h2><p>Gracze wpisują hasła...</p><div id="pmResults"></div>`;
+      broadcast({ type: 'START_PM', letter: currentLetter });
+    }
+
+    function renderHostPM() {
+      const res = document.getElementById('pmResults');
+      if (!res) return;
+      res.innerHTML = pmAnswers.map(a => `
+        <div class="card">
+          <b>${a.nick}:</b><br>
+          🌍 Państwo: ${a.p || '-'} | 🏙️ Miasto: ${a.m || '-'} | 🐾 Zwierzę: ${a.z || '-'} | 🌿 Roślina: ${a.r || '-'} | 📦 Rzecz: ${a.rz || '-'}
+        </div>
+      `).join('') + `<button onclick="startPM()">Następna litera</button>`;
+    }
+
+    // 2. SKALA
+    let scaleTarget = 50, scalePair = [];
+    const scalePairs = [
+      ['Zimne', 'Gorące'], ['Tanie', 'Luksusowe'], ['Nudne', 'Ekscytujące'],
+      ['Bezpieczne', 'Niebezpieczne'], ['Zdrowe', 'Niezdrowe'], ['Słaby film', 'Arcydzieło'],
+      ['Łatwe', 'Niemożliwe'], ['Ciche', 'Głośne'], ['Dla dzieci', 'Tylko dla dorosłych']
+    ];
+
+    function startScale() {
+      if (players.length < 2) return alert('Potrzeba minimum 2 graczy!');
+      scaleGuesses = [];
+      scaleTarget = Math.floor(Math.random() * 101);
+      scalePair = scalePairs[Math.floor(Math.random() * scalePairs.length)];
+      const clueGiver = players[Math.floor(Math.random() * players.length)];
+
+      document.getElementById('hostGameSelect').classList.add('hidden');
+      document.getElementById('backToSelectBtn').classList.remove('hidden');
+      const area = document.getElementById('hostGameArea');
+      area.classList.remove('hidden');
+      area.innerHTML = `<h3>Podpowiada: <span style="color:#ff9100">${clueGiver.nick}</span></h3>
+        <h2>⬅ ${scalePair[0]} | ${scalePair[1]} ➡</h2>
+        <div id="scaleRes"><p>Czekam na strzały graczy...</p></div>
+        <button class="orange" onclick="revealScale()">Odsłoń wynik (${scaleTarget}%)</button>`;
+
+      players.forEach(p => {
+        if (p.nick === clueGiver.nick) {
+          p.conn.send({ type: 'SCALE_CLUE', pair: scalePair, target: scaleTarget });
+        } else {
+          p.conn.send({ type: 'SCALE_GUESS_START', pair: scalePair });
+        }
+      });
+    }
+
+    function renderHostScale() {
+      const box = document.getElementById('scaleRes');
+      if (box) box.innerHTML = `<p>Oddano głosów: ${scaleGuesses.length} / ${players.length - 1}</p>`;
+    }
+
+    function revealScale() {
+      const box = document.getElementById('scaleRes');
+      box.innerHTML = `<h2>🎯 Cel: ${scaleTarget}%</h2>` + scaleGuesses.map(g => {
+        const diff = Math.abs(scaleTarget - g.val);
+        return `<div class="card"><b>${g.nick}:</b> strzał ${g.val}% (różnica: ${diff})</div>`;
+      }).join('') + `<button onclick="startScale()">Następna runda</button>`;
+    }
+
+    // 3. THE FLOOR
+    const floorWords = ['Pies', 'Kawa', 'Samochód', 'Komputer', 'Pizza', 'Góry', 'Gitara', 'Książka', 'Piłka nożna', 'Woda', 'Telefon', 'Rower', 'Zegar', 'Klucze', 'Okulary', 'Słońce'];
+    let currentWord = '';
+
+    function startFloor() {
+      if (players.length < 2) return alert('Potrzeba minimum 2 graczy!');
+      floorFighters = [players[0], players[1]];
+      floorTimers =;
+      floorTurn = 0;
+
+      document.getElementById('hostGameSelect').classList.add('hidden');
+      document.getElementById('backToSelectBtn').classList.remove('hidden');
+      const area = document.getElementById('hostGameArea');
+      area.classList.remove('hidden');
+
+      clearInterval(floorInterval);
+      floorInterval = setInterval(() => {
+        floorTimers[floorTurn]--;
+        updateFloorUI();
+        if (floorTimers[floorTurn] <= 0) {
+          clearInterval(floorInterval);
