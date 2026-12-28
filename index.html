@@ -21,13 +21,10 @@
     .hidden { display: none; }
     .card { background: #2a2a2a; padding: 15px; border-radius: 12px; margin-top: 12px; text-align: left; }
     .badge { display: inline-block; background: #00c853; color: #000; font-weight: bold; padding: 4px 10px; border-radius: 8px; margin: 3px; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 15px; }
-    .tile { background: #2979ff; padding: 14px 6px; border-radius: 10px; font-weight: bold; font-size: 14px; }
   </style>
 </head>
 <body>
 
-  <!-- MENU STARTOWE -->
   <div class="box" id="menu">
     <h1>🎉 Impreza P2P</h1>
     <button onclick="createRoom()">UTWÓRZ POKÓJ (HOST)</button>
@@ -37,7 +34,6 @@
     <button class="blue" onclick="joinRoom()">DOŁĄCZ DO GRY</button>
   </div>
 
-  <!-- EKRAN HOSTA -->
   <div class="box hidden" id="hostScreen">
     <h2>Kod: <span id="roomCodeDisplay" style="color:#00c853"></span></h2>
     <div id="qrcode"></div>
@@ -55,7 +51,6 @@
     <button class="dark hidden" id="backToSelectBtn" onclick="backToMenuHost()">⬅ Zmień grę</button>
   </div>
 
-  <!-- EKRAN GRACZA -->
   <div class="box hidden" id="playerScreen">
     <h3 id="playerTitle" style="color:#aaa;"></h3>
     <p id="playerStatus">Łączenie z hostem...</p>
@@ -71,7 +66,6 @@
       connections.forEach(c => { if (c.open) c.send(data); });
     }
 
-    // --- HOST ---
     function createRoom() {
       const code = Math.random().toString(36).substring(2, 6).toUpperCase();
       document.getElementById('menu').classList.add('hidden');
@@ -79,17 +73,34 @@
       document.getElementById('roomCodeDisplay').innerText = code;
 
       const url = window.location.origin + window.location.pathname + '?room=' + code;
-      new QRCode(document.getElementById("qrcode"), { text: url, width: 160, height: 160 });
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(document.getElementById("qrcode"), { text: url, width: 160, height: 160 });
+      }
+
+      if (typeof Peer === 'undefined') {
+        document.getElementById('hostStatus').innerText = 'Błąd ładowania PeerJS - odśwież stronę!';
+        return;
+      }
 
       peer = new Peer('decopl76-party-' + code);
-      peer.on('open', () => document.getElementById('hostStatus').innerText = 'Zeskanuj QR telefonem, aby dołączyć');
+      peer.on('open', () => {
+        document.getElementById('hostStatus').innerText = 'Pokój gotowy! Zeskanuj QR telefonem, aby dołączyć';
+      });
+      peer.on('error', (err) => {
+        document.getElementById('hostStatus').innerText = 'Błąd połączenia: ' + err.type;
+      });
       peer.on('connection', conn => {
         connections.push(conn);
         conn.on('data', data => handleHostData(conn, data));
       });
     }
 
-    let pmAnswers = [], scaleGuesses = [], floorTimers =, floorTurn = 0, floorInterval = null, floorFighters = [];
+    let pmAnswers = [];
+    let scaleGuesses = [];
+    let floorTimers =;
+    let floorTurn = 0;
+    let floorInterval = null;
+    let floorFighters = [];
 
     function handleHostData(conn, data) {
       if (data.type === 'JOIN') {
@@ -119,7 +130,6 @@
       broadcast({ type: 'WAIT', msg: 'Host wybiera kolejną grę...' });
     }
 
-    // 1. PAŃSTWA-MIASTA
     let currentLetter = '';
     function startPM() {
       const letters = 'ABCDEFGHIJKLMNOPRSTUWZ';
@@ -144,7 +154,6 @@
       `).join('') + `<button onclick="startPM()">Następna litera</button>`;
     }
 
-    // 2. SKALA
     let scaleTarget = 50, scalePair = [];
     const scalePairs = [
       ['Zimne', 'Gorące'], ['Tanie', 'Luksusowe'], ['Nudne', 'Ekscytujące'],
@@ -190,7 +199,6 @@
       }).join('') + `<button onclick="startScale()">Następna runda</button>`;
     }
 
-    // 3. THE FLOOR
     const floorWords = ['Pies', 'Kawa', 'Samochód', 'Komputer', 'Pizza', 'Góry', 'Gitara', 'Książka', 'Piłka nożna', 'Woda', 'Telefon', 'Rower', 'Zegar', 'Klucze', 'Okulary', 'Słońce'];
     let currentWord = '';
 
@@ -210,4 +218,3 @@
         floorTimers[floorTurn]--;
         updateFloorUI();
         if (floorTimers[floorTurn] <= 0) {
-          clearInterval(floorInterval);
